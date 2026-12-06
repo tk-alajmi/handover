@@ -1577,14 +1577,14 @@
           return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
         });
       }
-      var intro = "Could you please confirm whether you recognize and expected the sign-in below?";
+      var intro = "We observed a suspicious login from " + values[3].replace(/[.!?]+$/, "") + ". Could you please confirm whether this sign-in was yours?";
       var labels = ["User", "Source IP", "Logon time", "Location"];
       var rows = labels.map(function(label, i){
         return '<tr><th scope="row" style="' + labelStyle + 'text-align:left;">' + label +
           '</th><td style="' + valueStyle + '">' + escapeText(values[i]) + '</td></tr>';
       }).join("");
       var html = '<div style="' + font + '">' +
-        '<p><strong>Subject:</strong> IP confirmation request</p><p>Hi ' + escapeText(values[0]) + ',</p><p>' + intro + '</p>' +
+        '<p><strong>Subject:</strong> IP confirmation request</p><p>Hi ' + escapeText(values[0]) + ',</p><p>' + escapeText(intro) + '</p>' +
         '<table cellpadding="0" cellspacing="0" border="1" style="border-collapse:collapse;width:100%;max-width:640px;">' +
         '<tr><th colspan="2" style="' + labelStyle + 'text-align:center;">IP Confirmation</th></tr>' + rows +
         '</table><p>Thank you.</p></div>';
