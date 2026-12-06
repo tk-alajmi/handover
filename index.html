@@ -542,10 +542,12 @@
   <div class="card">
     <h2>ONE-LINE STATE OF PLAY</h2>
     <div class="field">
-      <label>Narrative summary for the incoming shift</label>
+      <label for="f-state">Narrative summary for the incoming shift</label>
       <textarea id="f-state" placeholder="Plain-language summary of what's outstanding — describe activity types, not IPs/hosts/users."></textarea>
       <div class="flag-msg" id="flag-state">This looks like it may contain an IP, MAC address, email, or username — please generalize it.</div>
     </div>
+    <button class="btn secondary" type="button" id="generate-state" style="margin-top:12px;">Generate summary</button>
+    <p class="hint" id="generate-state-note" role="status"></p>
   </div>
 
   <div class="card">
@@ -1028,6 +1030,88 @@
     closedEl.value = closed;
   }
 
+  function buildShiftSummary(entries, pending){
+    var reasons = Object.create(null);
+    var escalationDetails = Object.create(null);
+    var total = 0, escalated = 0, detailedCount = 0;
+    entries.forEach(function(entry){
+      total += entry.triggers;
+      var entryEscalated = 0;
+      entry.breakdown.forEach(function(outcome){
+        if(outcome.reason === "escalated_pending"){
+          entryEscalated += outcome.count;
+        } else if(outcome.reason){
+          reasons[outcome.reason] = (reasons[outcome.reason] || 0) + outcome.count;
+        }
+      });
+      escalated += entryEscalated;
+      var detail = entry.detail.replace(/\s+/g, " ").replace(/^(?:for|due to)\s+/i, "").replace(/[.!?;:]+$/, "").trim();
+      if(entryEscalated && detail && detail.length <= 80 && !looksSensitive(detail)){
+        escalationDetails[detail] = (escalationDetails[detail] || 0) + entryEscalated;
+        detailedCount += entryEscalated;
+      }
+    });
+    if(escalated + pending > total) return null;
+    if(!total) return "No alerts recorded for this shift.";
+    var closed = total - escalated - pending;
+    var parts = ["Closed " + closed + (closed === 1 ? " alert" : " alerts")];
+    var breakdown = [
+      ["false_positive", "false positive", "false positives"],
+      ["true_positive", "true positive", "true positives"],
+      ["true_positive_no_impact", "true positive with no impact", "true positives with no impact"],
+      ["known_activity", "known activity alert", "known activity alerts"]
+    ].filter(function(item){ return reasons[item[0]] > 0; });
+    var classified = breakdown.reduce(function(sum, item){ return sum + reasons[item[0]]; }, 0);
+    if(classified && classified <= closed){
+      parts[0] += " (" + breakdown.map(function(item){
+        var n = reasons[item[0]];
+        return n + " " + (n === 1 ? item[1] : item[2]);
+      }).join(", ") + ")";
+    }
+    if(escalated){
+      var details = Object.keys(escalationDetails);
+      var phrase = escalated + " escalated to L2";
+      if(details.length === 1 && detailedCount === escalated){
+        phrase += " for " + details[0];
+      } else if(details.length){
+        var shown = details.slice(0, 2);
+        var remaining = escalated - shown.reduce(function(sum, key){ return sum + escalationDetails[key]; }, 0);
+        var snippets = shown.map(function(key){ return escalationDetails[key] + " for " + key; });
+        if(remaining) snippets.push(remaining + " other");
+        phrase += " (" + snippets.join("; ") + ")";
+      }
+      parts.push(phrase);
+    } else {
+      parts.push("none escalated to L2");
+    }
+    parts.push(pending ? pending + " still open" : "none still open with L1");
+    return parts.join("; ") + ".";
+  }
+
+  document.getElementById("generate-state").addEventListener("click", function(){
+    var note = document.getElementById("generate-state-note");
+    var entries = [];
+    ruleContainer.querySelectorAll(".rule-block").forEach(function(block){
+      function read(field){
+        var input = block.querySelector('[data-f="' + field + '"]');
+        return input ? input.value.trim() : "";
+      }
+      var breakdown = getBreakdownCounts(block);
+      if(!read("name") && !read("triggers") && !breakdown.some(function(item){ return item.reason; })) return;
+      entries.push({triggers: getTriggersCount(block), breakdown: breakdown, detail: read("escDetail")});
+    });
+    var pending = Math.max(0, parseInt(document.getElementById("f-pending").value, 10) || 0);
+    var summary = buildShiftSummary(entries, pending);
+    if(summary === null){
+      note.textContent = "Check the counts: escalated and still open exceed the total alerts entered.";
+      return;
+    }
+    var state = document.getElementById("f-state");
+    state.value = summary;
+    state.dispatchEvent(new Event("input", {bubbles:true}));
+    note.textContent = "Summary added. You can edit it before generating the handover.";
+  });
+
   function computeNoiseStats(){
     var total = 0, noise = 0;
     ruleContainer.querySelectorAll(".rule-block").forEach(function(b){
@@ -1375,6 +1459,7 @@
     shiftPreview.textContent = "";
     document.getElementById("output-wrap").classList.remove("show");
     document.getElementById("copy-note").textContent = "";
+    document.getElementById("generate-state-note").textContent = "";
   });
   // ---- tab switching ----
   document.querySelectorAll(".tab-btn").forEach(function(btn){
