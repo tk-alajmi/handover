@@ -824,6 +824,7 @@
       '<div class="field" style="margin-top:12px;">' +
         '<label>Outcome breakdown (how the triggers above were handled)</label>' +
         '<div class="breakdown-rows" data-role="breakdown-rows"></div>' +
+        '<p data-role="outcome-warning" role="status" style="color:var(--amber);margin:8px 0;" hidden></p>' +
         '<button type="button" class="add-outcome-btn" data-role="add-outcome">+ Add another outcome</button>' +
         '<p class="hint">Leave the count blank when there\'s a single outcome — it applies to all triggers above. Add another outcome to split triggers across reasons — e.g. 4 auto-resolved by XDR and 1 escalated to L2 — without creating a second entry. Pick "Escalated / Pending L2" for the slice that still needs L2, and the escalation fields below will appear automatically.</p>' +
       '</div>' +
@@ -853,6 +854,7 @@
     addBreakdownRow(breakdownContainer);
     div.querySelector('[data-role="add-outcome"]').addEventListener("click", function(){
       addBreakdownRow(breakdownContainer);
+      refreshOutcomeWarning();
     });
 
     var escFields = div.querySelector(".escalation-fields");
@@ -860,8 +862,16 @@
       escFields.style.display = getEscCount(div) > 0 ? "block" : "none";
     }
 
+    function refreshOutcomeWarning(){
+      var warning = div.querySelector('[data-role="outcome-warning"]');
+      var message = outcomeCountWarning(div);
+      if(warning.textContent !== message) warning.textContent = message;
+      warning.hidden = !message;
+    }
+
     function handleEntryChange(){
       refreshEscalationVisibility();
+      refreshOutcomeWarning();
       updateSeveritySummary();
       updateNoiseSummary();
       updateAlertVolume();
@@ -966,6 +976,21 @@
       result.push({ reason: reason, count: count });
     });
     return result;
+  }
+
+  function outcomeCountWarning(block){
+    var outcomeRows = getBreakdownCounts(block);
+    var rawTriggers = block.querySelector('[data-f="triggers"]').value.trim();
+    var hasCount = Array.from(block.querySelectorAll('[data-f="breakdownCount"]')).some(function(field){
+      return field.value.trim() !== "";
+    });
+    if(!rawTriggers && !hasCount && !outcomeRows.some(function(row){ return row.reason; })) return "";
+    var triggers = getTriggersCount(block);
+    var assigned = outcomeRows.reduce(function(sum, row){ return sum + (row.reason ? row.count : 0); }, 0);
+    var diff = triggers - assigned;
+    if(diff > 0) return "Outcome check: " + diff + " of " + triggers + " " + (triggers === 1 ? "alert" : "alerts") + (diff === 1 ? " has" : " have") + " no recorded outcome.";
+    if(diff < 0) return "Outcome check: " + assigned + " outcomes entered for " + triggers + " " + (triggers === 1 ? "trigger" : "triggers") + " (" + (-diff) + " extra).";
+    return "";
   }
 
   function getFPCount(b){
@@ -1377,6 +1402,13 @@
       alert("Please confirm the handover contains no internal identifiers before generating.");
       return;
     }
+    var outcomeWarnings = [];
+    ruleContainer.querySelectorAll(".rule-block").forEach(function(block, idx){
+      var warning = outcomeCountWarning(block);
+      if(warning) outcomeWarnings.push("Entry #" + (idx + 1) + ": " + warning);
+    });
+    if(outcomeWarnings.length && !confirm("Some entry counts need a review:\n\n" +
+      outcomeWarnings.join("\n") + "\n\nIf this is intentional (for example, an alert is still open), press OK to generate anyway. Press Cancel to review.")) return;
     var out = buildOutput();
     document.getElementById("output").textContent = out;
     document.getElementById("output-wrap").classList.add("show");
