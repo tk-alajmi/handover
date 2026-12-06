@@ -804,9 +804,18 @@
             '<option value="IBM QRadar">IBM QRadar</option>' +
             '<option value="Cortex XSIAM">Cortex XSIAM</option>' +
           '</select></div>' +
-        '<div class="field"><label>Severity (QRadar 1–10)</label>' +
-          '<input type="number" min="1" max="10" data-f="severityNum" placeholder="e.g. 7">' +
-          '<div class="sev-preview" data-role="sev-preview">—</div>' +
+        '<div class="field">' +
+          '<div data-role="qradar-severity"><label for="rule-severity-num-' + id + '">Severity (QRadar 1–10)</label>' +
+            '<input id="rule-severity-num-' + id + '" type="number" min="1" max="10" data-f="severityNum" placeholder="e.g. 7">' +
+            '<div class="sev-preview" data-role="sev-preview">—</div></div>' +
+          '<div data-role="xsiam-severity" hidden><label for="rule-severity-xsiam-' + id + '">Severity (Cortex XSIAM)</label>' +
+            '<select id="rule-severity-xsiam-' + id + '" data-f="severityXsiam" disabled>' +
+              '<option value="">Select a severity</option>' +
+              '<option value="s4">Low</option>' +
+              '<option value="s3">Medium</option>' +
+              '<option value="s2">High</option>' +
+              '<option value="s1">Critical</option>' +
+            '</select></div>' +
         '</div>' +
       '</div>' +
       '<div class="field" style="margin-top:12px;max-width:260px;"><label>Triggers</label><input type="number" min="0" data-f="triggers"></div>' +
@@ -879,8 +888,21 @@
       }
       updateSeveritySummary();
     }
+    var sourceInput = div.querySelector('[data-f="source"]');
+    var xsiamInput = div.querySelector('[data-f="severityXsiam"]');
+    var qradarSeverity = div.querySelector('[data-role="qradar-severity"]');
+    var xsiamSeverity = div.querySelector('[data-role="xsiam-severity"]');
+    function refreshSeverityMode(){
+      var isXsiam = sourceInput.value === "Cortex XSIAM";
+      qradarSeverity.hidden = isXsiam;
+      sevInput.disabled = isXsiam;
+      xsiamSeverity.hidden = !isXsiam;
+      xsiamInput.disabled = !isXsiam;
+      refreshSevPreview();
+    }
+    sourceInput.addEventListener("change", refreshSeverityMode);
     sevInput.addEventListener("input", refreshSevPreview);
-    refreshSevPreview();
+    refreshSeverityMode();
 
     div.querySelector("[data-remove]").addEventListener("click", function(){
       div.remove();
@@ -960,13 +982,21 @@
     return sum;
   }
 
+  function getEntrySeverity(b){
+    var source = b.querySelector('[data-f="source"]');
+    if(source && source.value === "Cortex XSIAM"){
+      var xsiam = b.querySelector('[data-f="severityXsiam"]');
+      return xsiam && Object.prototype.hasOwnProperty.call(SEV_LABELS, xsiam.value) ? xsiam.value : null;
+    }
+    var qradar = b.querySelector('[data-f="severityNum"]');
+    return qradar ? severityNumToCategory(parseInt(qradar.value, 10)) : null;
+  }
+
   function computeSeverityCounts(){
     var counts = { s1: 0, s2: 0, s3: 0, s4: 0 };
     var esc = { s1: 0, s2: 0, s3: 0, s4: 0 };
     ruleContainer.querySelectorAll(".rule-block").forEach(function(b){
-      var sevEl = b.querySelector('[data-f="severityNum"]');
-      if(!sevEl) return;
-      var cat = severityNumToCategory(parseInt(sevEl.value, 10));
+      var cat = getEntrySeverity(b);
       if(!cat) return;
       counts[cat] += getTriggersCount(b);
       var escCount = getEscCount(b);
