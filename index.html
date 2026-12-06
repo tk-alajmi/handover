@@ -798,7 +798,12 @@
       '<button class="remove-btn" type="button" data-remove="' + id + '">Remove</button></div>' +
       '<div class="grid g3">' +
         '<div class="field"><label>Offense number</label><input type="text" data-f="name" placeholder="e.g. Offense 12345 — avoid pasting real IDs if sensitive"></div>' +
-        '<div class="field"><label>Source (AD, EDR, Firewall, etc.)</label><input type="text" data-f="source"></div>' +
+        '<div class="field"><label for="rule-source-' + id + '">Source</label>' +
+          '<select id="rule-source-' + id + '" data-f="source">' +
+            '<option value="">Select a source</option>' +
+            '<option value="IBM QRadar">IBM QRadar</option>' +
+            '<option value="Cortex XSIAM">Cortex XSIAM</option>' +
+          '</select></div>' +
         '<div class="field"><label>Severity (QRadar 1–10)</label>' +
           '<input type="number" min="1" max="10" data-f="severityNum" placeholder="e.g. 7">' +
           '<div class="sev-preview" data-role="sev-preview">—</div>' +
