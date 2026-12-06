@@ -737,8 +737,7 @@
     row.querySelector('[data-role="breakdown-remove"]').addEventListener("click", function(){
       row.remove();
       refreshBreakdownRemoveVisibility(container);
-      updateNoiseSummary();
-      updateAlertVolume();
+      container.dispatchEvent(new Event("change", {bubbles:true}));
     });
     refreshBreakdownRemoveVisibility(container);
     return row;
