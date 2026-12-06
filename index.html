@@ -625,7 +625,7 @@
     </div>
     <div class="card" id="ip-preview-wrap" hidden>
       <h2>PREVIEW</h2>
-      <pre id="ip-preview" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:0;"></pre>
+      <div class="tuning-preview-wrap"><div id="ip-preview"></div></div>
       <button type="button" class="btn secondary" id="ip-copy" style="margin-top:12px;">Copy template</button>
       <div class="copy-note" id="ip-note" role="status"></div>
     </div>
@@ -1535,7 +1535,7 @@
     });
   });
 
-  // Forms: IP Confirmation is generated locally as plain text.
+  // Forms: IP Confirmation is generated locally with Outlook-ready formatting.
   (function(){
     var menu = document.getElementById("forms-template");
     var tuning = document.getElementById("form-tuning");
@@ -1556,6 +1556,7 @@
     var note = document.getElementById("ip-note");
 
     function invalidate(){
+      currentMessage = null;
       preview.textContent = "";
       wrap.hidden = true;
       note.textContent = "";
@@ -1567,6 +1568,32 @@
       });
     });
 
+    function buildIpMessage(values){
+      var font = "font-family:Calibri,Arial,sans-serif;font-size:14px;";
+      var labelStyle = "background-color:#4a90d9;color:#ffffff;font-weight:bold;padding:10px 12px;vertical-align:top;width:160px;border:1px solid #2f6bb3;" + font;
+      var valueStyle = "background-color:#ffffff;color:#1a1a1a;padding:10px 12px;vertical-align:top;border:1px solid #cfd8e3;overflow-wrap:anywhere;" + font;
+      function escapeText(value){
+        return value.replace(/[&<>"']/g, function(ch){
+          return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch];
+        });
+      }
+      var intro = "Could you please confirm whether you recognize and expected the sign-in below?";
+      var labels = ["User", "Source IP", "Logon time", "Location"];
+      var rows = labels.map(function(label, i){
+        return '<tr><th scope="row" style="' + labelStyle + 'text-align:left;">' + label +
+          '</th><td style="' + valueStyle + '">' + escapeText(values[i]) + '</td></tr>';
+      }).join("");
+      var html = '<div style="' + font + '">' +
+        '<p><strong>Subject:</strong> IP confirmation request</p><p>Hi ' + escapeText(values[0]) + ',</p><p>' + intro + '</p>' +
+        '<table cellpadding="0" cellspacing="0" border="1" style="border-collapse:collapse;width:100%;max-width:640px;">' +
+        '<tr><th colspan="2" style="' + labelStyle + 'text-align:center;">IP Confirmation</th></tr>' + rows +
+        '</table><p>Thank you.</p></div>';
+      var text = ["Subject: IP confirmation request", "", "Hi " + values[0] + ",", "", intro, ""]
+        .concat(labels.map(function(label, i){ return label + ": " + values[i]; }), ["", "Thank you."]).join("\n");
+      return {html: html, text: text};
+    }
+
+    var currentMessage = null;
     document.getElementById("ip-generate").addEventListener("click", function(){
       var values = inputs.map(function(input){ return input.value.trim(); });
       var blank = values.indexOf("");
@@ -1575,23 +1602,18 @@
         inputs[blank].reportValidity();
         return;
       }
-      preview.textContent = [
-        "Subject: IP confirmation request", "",
-        "Hi,", "",
-        "Could you please confirm whether you recognize and expected this sign-in?", "",
-        "User: " + values[0],
-        "Source IP: " + values[1],
-        "Logon time: " + values[2],
-        "Location: " + values[3], "",
-        "Thank you."
-      ].join("\n");
+      currentMessage = buildIpMessage(values);
+      preview.innerHTML = currentMessage.html;
       note.textContent = "";
       wrap.hidden = false;
     });
 
     document.getElementById("ip-copy").addEventListener("click", function(){
-      var text = preview.textContent;
-      if(!text) return;
+      if(!currentMessage) return;
+      var message = currentMessage;
+      function showSuccess(){
+        note.textContent = "Formatted template copied. Paste it into Outlook to keep the table.";
+      }
       function fallback(){
         var range = document.createRange();
         range.selectNodeContents(preview);
@@ -1600,15 +1622,20 @@
         selection.addRange(range);
         var ok = false;
         try{ ok = document.execCommand("copy"); }catch(e){}
-        note.textContent = ok ? "Template copied." : "Template selected. Press Ctrl+C or Cmd+C to copy.";
+        if(ok){ showSuccess(); }
+        else { note.textContent = "Template selected. Press Ctrl+C or Cmd+C to copy the formatted preview."; }
       }
-      if(navigator.clipboard && navigator.clipboard.writeText){
-        navigator.clipboard.writeText(text).then(function(){
-          note.textContent = "Template copied.";
-        }, fallback);
-      } else {
-        fallback();
+      if(navigator.clipboard && window.ClipboardItem){
+        try{
+          var item = new ClipboardItem({
+            "text/html": new Blob([message.html], {type:"text/html"}),
+            "text/plain": new Blob([message.text], {type:"text/plain"})
+          });
+          navigator.clipboard.write([item]).then(showSuccess, fallback);
+          return;
+        }catch(e){}
       }
+      fallback();
     });
   })();
 
