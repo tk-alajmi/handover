@@ -879,7 +879,7 @@
         '<button type="button" class="add-outcome-btn" data-role="add-outcome">+ Add another outcome</button>' +
         '<p class="hint">Leave the count blank when there\'s a single outcome — it applies to all triggers above. Add another outcome to split triggers across reasons — e.g. 4 auto-resolved by XDR and 1 escalated to L2 — without creating a second entry. Pick "Escalated / Pending L2" for the slice that still needs L2, and the escalation fields below will appear automatically.</p>' +
       '</div>' +
-      '<div class="field" style="margin-top:12px;">' +
+      '<div class="field" data-role="closure-notes-field" style="margin-top:12px;">' +
         '<label>Closure notes (optional)</label>' +
         '<textarea data-f="closureNotes" placeholder="Any extra context — e.g. blocked by EDR/firewall before execution, known scheduled task"></textarea>' +
       '</div>' +
@@ -892,8 +892,19 @@
           '<label>L2 action required (one action per line)</label>' +
           '<textarea data-f="l2Actions" placeholder="Confirm the scan activity&#10;Confirm any related scheduled scans"></textarea>' +
         '</div>' +
+        '<div class="field" style="margin-top:12px;">' +
+          '<label for="l2-received-' + id + '">Response received from L2</label>' +
+          '<select id="l2-received-' + id + '" data-f="l2Received">' +
+            '<option value="">Select Yes or No</option>' +
+            '<option value="yes">Yes</option><option value="no">No</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="field" data-role="l2-response-field" style="margin-top:12px;" hidden>' +
+          '<label for="l2-response-' + id + '">What exactly did L2 respond?</label>' +
+          '<textarea id="l2-response-' + id + '" data-f="l2Response" placeholder="Enter L2’s exact response, with internal identifiers removed."></textarea>' +
+        '</div>' +
       '</div>' +
-      '<div class="field" style="margin-top:12px;">' +
+      '<div class="field" data-role="entry-tuning-field" style="margin-top:12px;">' +
         '<label>Tuning note (optional, shown on this entry)</label>' +
         '<input type="text" data-f="tuning" placeholder="e.g. Add to allow-list after security review — N FP this week">' +
       '</div>';
@@ -909,8 +920,25 @@
     });
 
     var escFields = div.querySelector(".escalation-fields");
+    var closureNotesField = div.querySelector('[data-role="closure-notes-field"]');
+    var tuningField = div.querySelector('[data-role="entry-tuning-field"]');
+    var l2Received = div.querySelector('[data-f="l2Received"]');
+    var l2Response = div.querySelector('[data-f="l2Response"]');
+    var l2ResponseField = div.querySelector('[data-role="l2-response-field"]');
     function refreshEscalationVisibility(){
-      escFields.style.display = getEscCount(div) > 0 ? "block" : "none";
+      var escalated = hasEscalationOutcome(div);
+      var showResponse = escalated && l2Received.value === "yes";
+      escFields.style.display = escalated ? "block" : "none";
+      closureNotesField.hidden = escalated;
+      tuningField.hidden = escalated;
+      closureNotesField.querySelector("textarea").disabled = escalated;
+      tuningField.querySelector("input").disabled = escalated;
+      escFields.querySelector('[data-f="escDetail"]').disabled = !escalated;
+      escFields.querySelector('[data-f="l2Actions"]').disabled = !escalated;
+      l2Received.disabled = !escalated;
+      l2ResponseField.hidden = !showResponse;
+      l2Response.disabled = !showResponse;
+      l2Response.required = showResponse;
     }
 
     function refreshOutcomeWarning(){
@@ -920,7 +948,12 @@
       warning.hidden = !message;
     }
 
-    function handleEntryChange(){
+    function handleEntryChange(event){
+      var field = event.target.dataset.f;
+      if(field === "breakdownReason" || field === "l2Received" || field === "l2Response" || event.target === breakdownContainer){
+        document.getElementById("output-wrap").classList.remove("show");
+        document.getElementById("copy-note").textContent = "";
+      }
       refreshEscalationVisibility();
       refreshOutcomeWarning();
       updateSeveritySummary();
@@ -1050,6 +1083,10 @@
       if(r.reason === "false_positive") sum += r.count;
     });
     return sum;
+  }
+
+  function hasEscalationOutcome(b){
+    return getBreakdownCounts(b).some(function(row){ return row.reason === "escalated_pending"; });
   }
 
   function getEscCount(b){
@@ -1324,7 +1361,7 @@
   }
 
   function anyFlaggedOnPage(){
-    return document.querySelectorAll(".flagged").length > 0;
+    return document.querySelectorAll(".flagged:not(:disabled)").length > 0;
   }
 
   function buildOutput(){
@@ -1374,6 +1411,7 @@
       var triggers = g("triggers") || "0";
       var esc = getEscCount(b);
       var wasEscalated = esc > 0;
+      var hasEscalation = hasEscalationOutcome(b);
 
       lines.push("");
       lines.push("*" + (idx + 1) + ". " + name + "*");
@@ -1390,7 +1428,7 @@
       lines.push("");
 
       var closureNotes = g("closureNotes");
-      if(closureNotes){
+      if(!hasEscalation && closureNotes){
         lines.push("📝 *Closure notes:*");
         lines.push(closureNotes);
         lines.push("");
@@ -1406,11 +1444,16 @@
             lines.push((i + 1) + ". " + a.trim());
           });
         }
+        var l2Received = g("l2Received");
+        if(l2Received === "yes" || l2Received === "no"){
+          lines.push("💬 *Response received from L2:* " + (l2Received === "yes" ? "Yes" : "No"));
+          if(l2Received === "yes") lines.push(g("l2Response"));
+        }
         lines.push("");
       }
 
       var tuning = g("tuning");
-      if(tuning){
+      if(!hasEscalation && tuning){
         lines.push("🔧 *Tuning note:* " + tuning);
       }
       lines.push("━━━━━━━━━━━━━━━");
@@ -1452,6 +1495,14 @@
     if(!document.getElementById("f-confirm").checked){
       alert("Please confirm the handover contains no internal identifiers before generating.");
       return;
+    }
+    var missingReply = ruleContainer.querySelectorAll('[data-f="l2Response"]:required');
+    for(var i = 0; i < missingReply.length; i++){
+      if(!missingReply[i].value.trim()){
+        alert("Enter L2’s response for each entry where you selected Yes.");
+        missingReply[i].focus();
+        return;
+      }
     }
     var outcomeWarnings = [];
     ruleContainer.querySelectorAll(".rule-block").forEach(function(block, idx){
@@ -1736,7 +1787,7 @@
           escalations.push(count + " escalated to L2" + (detail ? ": " + detail : "") +
             (actions ? "\nNext action: " + actions : ""));
         }
-        var tuningNote = read(row, "tuning");
+        var tuningNote = hasEscalationOutcome(row) ? "" : read(row, "tuning");
         if(tuningNote && tuning.indexOf(tuningNote) === -1) tuning.push(tuningNote);
       });
       tuningContainer.querySelectorAll(".rule-block").forEach(function(row){
