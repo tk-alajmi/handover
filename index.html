@@ -636,6 +636,8 @@
     <div class="card">
       <h2>SHIFT HANDOVER CHECKLIST</h2>
       <p class="sub" style="margin:0 0 14px;">Fill in the rows you need. Blank entries stay blank. Use only approved channels when sharing.</p>
+      <button type="button" class="btn secondary" id="checklist-fill" style="margin-bottom:8px;">Fill from Shift Handover</button>
+      <p class="hint" id="checklist-fill-note" role="status">Fills blank rows only. Review the entries before copying.</p>
       <div class="tuning-preview-wrap"><table id="checklist-editor" aria-label="Editable shift handover checklist"></table></div>
       <button type="button" class="btn amber" id="checklist-generate" style="margin-top:14px;">Generate template</button>
     </div>
@@ -1706,12 +1708,65 @@
     var preview = document.getElementById("checklist-preview");
     var note = document.getElementById("checklist-note");
     var message = null;
-    editor.addEventListener("input", function(){
+    function invalidateChecklist(){
       message = null;
       preview.textContent = "";
       note.textContent = "";
       wrap.hidden = true;
+    }
+    editor.addEventListener("input", invalidateChecklist);
+
+    function checklistSuggestions(){
+      function read(row, field){
+        var el = row.querySelector('[data-f="' + field + '"]');
+        return el ? el.value.trim() : "";
+      }
+      var shift = computeShiftLabel();
+      var outgoing = val("f-outgoing");
+      var incoming = val("f-incoming");
+      var header = [shift.shiftStr, shift.dateStr, outgoing ? "Outgoing: " + outgoing : "",
+        incoming ? "Incoming: " + incoming : ""].filter(Boolean).join("\n");
+      var escalations = [];
+      var tuning = [];
+      ruleContainer.querySelectorAll(".rule-block").forEach(function(row){
+        var count = getEscCount(row);
+        if(count > 0){
+          var detail = read(row, "escDetail");
+          var actions = read(row, "l2Actions");
+          escalations.push(count + " escalated to L2" + (detail ? ": " + detail : "") +
+            (actions ? "\nNext action: " + actions : ""));
+        }
+        var tuningNote = read(row, "tuning");
+        if(tuningNote && tuning.indexOf(tuningNote) === -1) tuning.push(tuningNote);
+      });
+      tuningContainer.querySelectorAll(".rule-block").forEach(function(row){
+        var item = read(row, "item");
+        var reason = read(row, "reason");
+        var count = read(row, "count");
+        var text = item + (item && reason ? ": " : "") + reason;
+        if(text && count) text += " (" + count + " false positives this week)";
+        if(text && tuning.indexOf(text) === -1) tuning.push(text);
+      });
+      return {0:header, 3:escalations.join("\n\n"), 4:tuning.join("\n"), 8:val("f-state")};
+    }
+
+    document.getElementById("checklist-fill").addEventListener("click", function(){
+      var suggestions = checklistSuggestions();
+      var filled = 0;
+      Object.keys(suggestions).forEach(function(key){
+        var field = fields[key];
+        var value = suggestions[key];
+        if(!field.value.trim() && value && value.length <= field.maxLength){
+          field.value = value;
+          filled++;
+        }
+      });
+      if(filled) invalidateChecklist();
+      document.getElementById("checklist-fill-note").textContent = filled ?
+        "Filled " + filled + (filled === 1 ? " blank row." : " blank rows.") + " Review before copying." :
+        "No blank rows could be filled from Shift Handover. Existing entries were kept.";
     });
+
     document.getElementById("checklist-generate").addEventListener("click", function(){
       message = buildChecklist(fields.map(function(field){ return field.value.trim(); }));
       preview.innerHTML = message.html;
