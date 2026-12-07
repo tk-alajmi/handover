@@ -737,7 +737,6 @@
   // ---- closure reason dropdown (custom, rich-option select) ----
   var CLOSURE_REASONS = [
     { value:"false_positive", label:"False Positive", desc:"e.g. keyword alert, misconfig, authorized user activity" },
-    { value:"true_positive", label:"True Positive", desc:"e.g. malware executed, attacker reached C2" },
     { value:"true_positive_no_impact", label:"True Positive - No Impact", desc:"e.g. attack attempt blocked by WAF/EDR/firewall, failed login with leaked creds" },
     { value:"known_activity", label:"Known Activity / Authorized Activity", desc:"e.g. known pentest, activity already reported to SOC" },
     { value:"escalated_pending", label:"Escalated / Pending L2", desc:"Not yet closed by L1 — handed to L2 for investigation" }
@@ -1170,7 +1169,6 @@
     var parts = ["Closed " + closed + (closed === 1 ? " alert" : " alerts")];
     var breakdown = [
       ["false_positive", "false positive", "false positives"],
-      ["true_positive", "true positive", "true positives"],
       ["true_positive_no_impact", "true positive with no impact", "true positives with no impact"],
       ["known_activity", "known activity alert", "known activity alerts"]
     ].filter(function(item){ return reasons[item[0]] > 0; });
