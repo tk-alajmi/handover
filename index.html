@@ -858,7 +858,13 @@
           '</select></div>' +
         '<div class="field">' +
           '<div data-role="qradar-severity"><label for="rule-severity-num-' + id + '">Severity (QRadar 1–10)</label>' +
-            '<input id="rule-severity-num-' + id + '" type="number" min="1" max="10" data-f="severityNum" placeholder="e.g. 7">' +
+            '<select id="rule-severity-num-' + id + '" data-f="severityNum">' +
+              '<option value="">Select a severity</option>' +
+              '<option value="1">1</option><option value="2">2</option><option value="3">3</option>' +
+              '<option value="4">4</option><option value="5">5</option><option value="6">6</option>' +
+              '<option value="7">7</option><option value="8">8</option><option value="9">9</option>' +
+              '<option value="10">10</option>' +
+            '</select>' +
             '<div class="sev-preview" data-role="sev-preview">—</div></div>' +
           '<div data-role="xsiam-severity" hidden><label for="rule-severity-xsiam-' + id + '">Severity (Cortex XSIAM)</label>' +
             '<select id="rule-severity-xsiam-' + id + '" data-f="severityXsiam" disabled>' +
@@ -996,7 +1002,7 @@
       refreshSevPreview();
     }
     sourceInput.addEventListener("change", refreshSeverityMode);
-    sevInput.addEventListener("input", refreshSevPreview);
+    sevInput.addEventListener("change", refreshSevPreview);
     refreshSeverityMode();
 
     div.querySelector("[data-remove]").addEventListener("click", function(){
